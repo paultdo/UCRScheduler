@@ -106,6 +106,7 @@ def rank_schedules(schedules: list, primary: str = None, secondary: list[str] = 
     def make_sort_key(schedule: list, primary_name: str, secondaries: list):
         primary_func, primary_direction = HEURISTICS[primary_name]
         raw_value = primary_func(schedule)
+        raw_value = raw_value if raw_value is not None else time(0)
         value = parse_time_to_min(raw_value) if type(raw_value) == time else raw_value
         if primary_direction == "max_wins":
             value *= -1

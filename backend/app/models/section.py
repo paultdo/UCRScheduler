@@ -2,7 +2,7 @@
 from typing import List
 from typing import Optional
 from sqlalchemy import ForeignKey
-from sqlalchemy import String
+from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.orm import relationship
@@ -11,10 +11,11 @@ from app.database import Base
 
 class Section(Base):
     __tablename__ = "sections"
+    __table_args__ = (UniqueConstraint("term_code", "crn"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"))
-    crn: Mapped[str] = mapped_column(String(10), unique=True)
+    crn: Mapped[str] = mapped_column(String(10))
     sequenceNumber: Mapped[str] = mapped_column(String(10))
     scheduleTypeDescription: Mapped[str] = mapped_column(String(500))
     link_type: Mapped[Optional[str]] = mapped_column(String(50))

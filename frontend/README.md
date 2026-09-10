@@ -1,5 +1,5 @@
-# Vue 3 + Vite
+# Frontend
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+Run `npm run setup` and `npm run dev` from the repository root to start the complete application. See the root README for setup, production serving, and offline cache behavior.
 
-Learn more about IDE Support for Vue in the [Vue Docs Scaling up Guide](https://vuejs.org/guide/scaling-up/tooling.html#ide-support).
+The browser uses `/api/schedule` on the same origin. Vite proxies `/api` to the local Python server during development; in production Python serves the built frontend. No `VITE_API_BASE_URL` or credentials are required.

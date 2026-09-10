@@ -4,9 +4,11 @@ from collections import defaultdict
 from itertools import product, combinations
 from app.scheduler.solver import bundles_conflict
 
-def build_bundles(course: Course) -> list[tuple[Section, ...]]:
+def build_bundles(course: Course, term_code: str | None = None) -> list[tuple[Section, ...]]:
     sections_group = defaultdict(list)
     for section in course.sections:
+        if term_code is not None and section.term_code != term_code:
+            continue
         sections_group[section.link_group].append(section)
 
     link_type_groups = {}

@@ -9,7 +9,8 @@ class BannerClient:
         self.token = None
 
     def start_session(self):
-        response = self.session.get(f"{BASE_URL}/classSearch/classSearch")
+        response = self.session.get(f"{BASE_URL}/classSearch/classSearch", timeout=30)
+        response.raise_for_status()
         soup = BeautifulSoup(response.text, 'html.parser')
         meta_tag = soup.find('meta', attrs={'name': 'synchronizerToken'})
         if not meta_tag:
@@ -21,7 +22,8 @@ class BannerClient:
         response = self.session.post(f"{BASE_URL}/term/search",
                                      params={'mode':'search'},
                                      data={'term': term_code},
-                                     headers={"X-Synchronizer-Token": self.token})
+                                     headers={"X-Synchronizer-Token": self.token}, timeout=30)
+        response.raise_for_status()
         if not response:
             raise RuntimeError("Could not search a term")
         return response
@@ -38,7 +40,8 @@ class BannerClient:
         totalCount = 0
         data = []
         response = self.session.get(f"{BASE_URL}/searchResults/searchResults", params=params,
-                                     headers={"X-Synchronizer-Token": self.token})
+                                     headers={"X-Synchronizer-Token": self.token}, timeout=30)
+        response.raise_for_status()
         if not response:
             raise RuntimeError("Could not get search results")
 
@@ -51,11 +54,13 @@ class BannerClient:
             offset += 50
             params["pageOffset"] = offset
             response = self.session.get(f"{BASE_URL}/searchResults/searchResults", params=params,
-                                     headers={"X-Synchronizer-Token": self.token})
+                                     headers={"X-Synchronizer-Token": self.token}, timeout=30)
             if not response:
                 raise RuntimeError("Could not get search results")
 
             response_obj = response.json()
+            if not response_obj.get('data'):
+                raise RuntimeError('UCR returned an incomplete page of course data')
             data += response_obj['data']
             currCount = len(data)
 

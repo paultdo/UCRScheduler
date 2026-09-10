@@ -1,23 +1,22 @@
-import os
-from dotenv import load_dotenv
-from sqlalchemy import create_engine
+"""Local, credential-free storage. Paths do not depend on the working directory."""
+from pathlib import Path
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
-load_dotenv()
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DATABASE_URL = f"sqlite:///{DATA_DIR / 'scheduler.sqlite3'}"
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False, "timeout": 30})
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-if not DATABASE_URL:
-    raise RuntimeError("NO database url found, check .env")
+@event.listens_for(engine, "connect")
+def configure_sqlite(connection, _):
+    connection.execute("PRAGMA foreign_keys=ON")
 
-engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 class Base(DeclarativeBase):
     pass
 
 def get_db():
-    db = SessionLocal()
-    try:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()

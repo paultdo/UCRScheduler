@@ -11,6 +11,7 @@ from app.models.course import Course
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import select
+import requests
 
 router = APIRouter()
 
@@ -37,19 +38,26 @@ def convert_section(section):
 def create_schedule(request: ScheduleRequestSchema, db: Session = Depends(get_db)):
     bundles = []
     for course in request.courses:
-        course = course.upper()
+        course = course.strip().upper()
         courseObj = db.execute(select(Course).where(Course.subjectCourse == course)).scalar_one_or_none()
-        if not courseObj:
+        if not courseObj or not any(s.term_code == request.term_code for s in courseObj.sections):
             try:
                 subject, code = split_subject_course(course)
                 ingest_subject(db, subject=subject, term_code=request.term_code)
+            except (requests.RequestException, RuntimeError, KeyError) as exc:
+                db.rollback()
+                raise HTTPException(status_code=503, detail="UCR course data is temporarily unavailable. Try again when connected; previously fetched courses remain available locally.") from exc
             except ValueError:
                 raise HTTPException(status_code=404, detail=f"Invalid course code: {course}")
-        courseObj = db.execute(select(Course).where(Course.subjectCourse == course)).scalar_one_or_none() if not courseObj else courseObj
+        db.expire_all()
+        courseObj = db.execute(select(Course).where(Course.subjectCourse == course)).scalar_one_or_none()
         if not courseObj:
             raise HTTPException(status_code=404, detail="Course not found!")
             
-        bundles.append(build_bundles(courseObj))
+        course_bundles = build_bundles(courseObj, request.term_code)
+        if not course_bundles:
+            raise HTTPException(status_code=404, detail=f"No sections found for {course} in term {request.term_code}.")
+        bundles.append(course_bundles)
 
     schedules = []
     find_schedules(bundles, 0, [], schedules)

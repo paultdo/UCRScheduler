@@ -1,20 +1,24 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from app.database import Base, engine
+from app import models
 from app.routes.schedule import router as schedule_router
-from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app):
+    Base.metadata.create_all(engine)
+    yield
 
+app = FastAPI(lifespan=lifespan)
+app.include_router(schedule_router, prefix="/api")
 
-app.include_router(schedule_router)
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "storage": "local"}
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173", "https://ucr-scheduler.vercel.app"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-@app.get("/")
-def root():
-    return {"status": "ok"}
-
+# Production: the Python server serves the built frontend and API together.
+frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if frontend_dist.is_dir():
+    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

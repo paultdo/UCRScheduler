@@ -13,7 +13,7 @@ def ingest_subject(db: Session, subject: str, term_code: str):
     response = client.search_subject(subject, term_code)
 
     for section in response:
-        stmt = db.execute(select(Section).where(Section.crn == section["courseReferenceNumber"])).scalar_one_or_none()
+        stmt = db.execute(select(Section).where(Section.crn == section["courseReferenceNumber"], Section.term_code == term_code)).scalar_one_or_none()
         if stmt:
             continue
 
