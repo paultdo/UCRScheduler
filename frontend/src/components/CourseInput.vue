@@ -26,6 +26,7 @@ function deleteCourse(deletedCourse) {
             <div v-if="store.error" class="alert alert-danger" role="alert">
                 {{ store.error }}
             </div>
+            <div v-for="warning in store.warnings" :key="warning" class="alert alert-warning" role="status">{{ warning }}</div>
 
             <ul class="list-group mb-3" v-if="store.courses.length > 0">
                 <li class="list-group-item d-flex justify-content-between align-items-center" v-for="course in store.courses" :key="course">
@@ -55,9 +56,13 @@ function deleteCourse(deletedCourse) {
                 <div class="mb-3">
                     <div class="form-check mb-2">
                         <input id="openOnly" class="form-check-input" type="checkbox" v-model="store.openOnly" aria-describedby="availabilityHelp">
-                        <label for="openOnly" class="form-check-label">Only include sections with open seats</label>
+                        <label for="openOnly" class="form-check-label">Only include unreserved open seats</label>
                     </div>
-                    <p id="availabilityHelp" class="form-text">Applies to lectures, labs, and discussions. Seat counts use cached UCR data and may change before registration.</p>
+                    <div class="form-check mb-2">
+                        <input id="includeWaitlist" class="form-check-input" type="checkbox" v-model="store.includeWaitlist" :disabled="!store.openOnly">
+                        <label for="includeWaitlist" class="form-check-label">Also include waitlist opportunities</label>
+                    </div>
+                    <p id="availabilityHelp" class="form-text">Uncheck the open-seat filter to see all sections, including reserved-only and full options. Reserved-seat eligibility must be checked in R’Web. Counts refresh after five minutes.</p>
                     <label for="primary" class="form-label">Rank by</label>
                     <select id="primary" class="form-select" v-model="store.primary" required>
                         <option value="earliest_end_time">Earliest End Time</option>
@@ -75,14 +80,22 @@ function deleteCourse(deletedCourse) {
                     </select>
                 </div>
 
+                <div class="form-check mb-3">
+                    <input id="useRmp" class="form-check-input" type="checkbox" v-model="store.useRmp">
+                    <label for="useRmp" class="form-check-label">Look up Rate My Professors ratings automatically</label>
+                </div>
                 <details class="mb-3">
-                    <summary>Professor ratings (entered by you)</summary>
-                    <p class="form-text">Fetch courses to see all eligible instructors. Enter ratings from 1 to 5, choose “Highest professor rating,” then fetch again to apply. Ratings are saved in this browser; they are not automatically fetched from a review site.</p>
+                    <summary>Professor ratings and optional overrides</summary>
+                    <p class="form-text">Ratings are matched to UCR professors after fetching. Choose “Highest professor rating” to rank by them. Optional scores below override automatic ratings; clear a score to use RMP again, then fetch to apply.</p>
                     <p class="form-text">Ranking uses the average of rated instructors, counted once each. Unrated instructors are omitted from the average; entirely unrated schedules come last.</p>
                     <p v-if="!store.instructors.length" class="text-muted">Instructor names will appear after fetching courses.</p>
                     <div v-for="(name, index) in store.instructors" :key="name" class="mb-2">
                         <label :for="`rating-${index}`" class="form-label">{{ name }}</label>
-                        <input :id="`rating-${index}`" type="number" min="1" max="5" step="0.1" class="form-control" placeholder="Unrated" :value="store.professorRatings[name] ?? ''" @change="store.setProfessorRating(name, $event.target.value)">
+                        <div v-if="store.professorDetails[name]" class="small mb-1">
+                            <a :href="store.professorDetails[name].url || store.professorDetails[name].search_url" target="_blank" rel="noopener noreferrer">Rate My Professors</a>:
+                            {{ store.professorDetails[name].score == null ? 'No verified rating' : `${store.professorDetails[name].score} / 5` }}
+                        </div>
+                        <input :id="`rating-${index}`" type="number" min="1" max="5" step="0.1" class="form-control" placeholder="Optional override (1–5)" :value="store.professorRatings[name] ?? ''" @change="store.setProfessorRating(name, $event.target.value)">
                     </div>
                 </details>
 
@@ -90,6 +103,7 @@ function deleteCourse(deletedCourse) {
                     <span v-if="store.loading" class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
                     {{ store.loading ? 'Loading...' : 'Fetch Courses' }}
                 </button>
+                <button type="button" class="btn btn-outline-secondary w-100 mt-2" @click="store.fetchSchedules(true)" :disabled="store.loading || !store.courses.length">Refresh UCR seat counts</button>
             </form>
         </div>
     </div>

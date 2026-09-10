@@ -55,6 +55,7 @@ class BannerClient:
             params["pageOffset"] = offset
             response = self.session.get(f"{BASE_URL}/searchResults/searchResults", params=params,
                                      headers={"X-Synchronizer-Token": self.token}, timeout=30)
+            response.raise_for_status()
             if not response:
                 raise RuntimeError("Could not get search results")
 

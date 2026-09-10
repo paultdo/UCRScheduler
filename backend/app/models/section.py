@@ -2,7 +2,7 @@
 from typing import List
 from typing import Optional
 from sqlalchemy import ForeignKey
-from sqlalchemy import String, UniqueConstraint
+from sqlalchemy import String, UniqueConstraint, JSON
 from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.orm import relationship
@@ -23,6 +23,11 @@ class Section(Base):
     maximumEnrollment: Mapped[int] = mapped_column()
     enrollment: Mapped[int] = mapped_column()
     seatsAvailable: Mapped[int] = mapped_column()
+    waitCapacity: Mapped[Optional[int]] = mapped_column()
+    waitCount: Mapped[Optional[int]] = mapped_column()
+    waitAvailable: Mapped[Optional[int]] = mapped_column()
+    reservedSeatSummary: Mapped[Optional[dict]] = mapped_column(JSON)
+    availability_updated_at: Mapped[Optional[float]] = mapped_column()
     instructor: Mapped[Optional[str]] = mapped_column(String(200))
     term_code: Mapped[str] = mapped_column(String(10))
 

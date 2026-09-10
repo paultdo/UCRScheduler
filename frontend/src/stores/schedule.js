@@ -13,6 +13,10 @@ export const useSchedulesStore = defineStore('schedules', () => {
     const error = ref(null)
     const limit = ref(20)
     const openOnly = ref(true)
+    const includeWaitlist = ref(false)
+    const useRmp = ref(true)
+    const professorDetails = ref({})
+    const warnings = ref([])
     const instructors = ref([])
     const professorRatings = ref({})
     try {
@@ -33,10 +37,11 @@ export const useSchedulesStore = defineStore('schedules', () => {
         }
     }
 
-    async function fetchSchedules() {
+    async function fetchSchedules(refreshData = false) {
 
         loading.value = true
         error.value = null
+        warnings.value = []
         try {
             const response = await axios.post('/api/schedule', {
                 courses: courses.value,
@@ -45,10 +50,15 @@ export const useSchedulesStore = defineStore('schedules', () => {
                 secondary: secondary.value,
                 limit: limit.value,
                 open_only: openOnly.value,
+                include_waitlist: includeWaitlist.value,
+                refresh_data: refreshData === true,
+                use_rmp: useRmp.value,
                 professor_ratings: professorRatings.value
             })
             schedules.value = response.data["schedules"]
             instructors.value = response.data.instructors || []
+            professorDetails.value = response.data.professor_details || {}
+            warnings.value = response.data.warnings || []
             currentIndex.value = 0
             if (!schedules.value.length) error.value = 'No conflict-free schedules match these courses and preferences.'
         } catch(e) {
@@ -77,6 +87,10 @@ export const useSchedulesStore = defineStore('schedules', () => {
         error,
         limit,
         openOnly,
+        includeWaitlist,
+        useRmp,
+        professorDetails,
+        warnings,
         instructors,
         professorRatings,
         setProfessorRating,

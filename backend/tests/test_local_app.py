@@ -1,5 +1,6 @@
 import sys
 import unittest
+import time as clock
 from pathlib import Path
 from unittest.mock import patch
 from datetime import time
@@ -34,11 +35,13 @@ class LocalAppTests(unittest.TestCase):
             self.db.add(course)
         section = Section(crn='12345', sequenceNumber='001', scheduleTypeDescription='Lecture',
                           maximumEnrollment=30, enrollment=10, seatsAvailable=20, term_code=term,
+                          waitCapacity=0, waitCount=0, waitAvailable=0, availability_updated_at=clock.time(),
                           meetings=[Meeting(begin_time=time(9), end_time=time(10), monday=True)])
         course.sections.append(section)
         self.db.commit()
 
     def request(self, **kwargs):
+        kwargs.setdefault('use_rmp', False)
         return self.client.post('/api/schedule', json=dict(courses=['CS061'], term_code='202640',
                                                        primary='latest_start_time', **kwargs))
 

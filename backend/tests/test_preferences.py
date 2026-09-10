@@ -1,4 +1,5 @@
 import unittest
+import time
 from types import SimpleNamespace
 import test_local_app
 from app.models import Section
@@ -10,7 +11,8 @@ class CapacityTests(unittest.TestCase):
     def section(self, kind, seats=10, enrollment=20):
         return SimpleNamespace(link_group='1', link_type=kind, term_code='202640',
                                seatsAvailable=seats, enrollment=enrollment,
-                               maximumEnrollment=30, meetings=[])
+                               maximumEnrollment=30, meetings=[], waitCapacity=0, waitCount=0,
+                               waitAvailable=0, availability_updated_at=time.time())
 
     def test_full_required_lab_does_not_leave_lecture_only(self):
         course = SimpleNamespace(sections=[self.section('L'), self.section('B', seats=0)])
@@ -65,11 +67,13 @@ class PreferencesApiTests(unittest.TestCase):
         course = section.course
         course.sections.append(Section(crn='54321', sequenceNumber='002', scheduleTypeDescription='Lecture',
                                       maximumEnrollment=30, enrollment=10, seatsAvailable=20,
+                                      waitCapacity=0, waitCount=0, waitAvailable=0, availability_updated_at=time.time(),
                                       term_code='202640', instructor='Grace'))
         self.db.commit()
         response = self.client.post('/api/schedule', json={
             'courses': ['CS061'], 'term_code': '202640', 'primary': 'highest_professor_rating',
             'professor_ratings': {'ada': 2, 'Grace': 5}, 'limit': 1,
+            'use_rmp': False,
         })
         self.assertEqual(response.status_code, 200, response.text)
         data = response.json()

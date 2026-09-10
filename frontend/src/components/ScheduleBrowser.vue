@@ -3,6 +3,16 @@ import { useSchedulesStore } from '../stores/schedule';
 import ScheduleGrid from './ScheduleGrid.vue';
 import { computed, ref } from 'vue';
 const store = useSchedulesStore()
+const availabilityLabels = {
+    open: 'Unreserved seats open', waitlist: 'Waitlist available',
+    reserved_only: 'Reserved seats only', waitlist_full: 'Waitlist full / seats held',
+    closed: 'Closed', unknown: 'Availability unverified',
+}
+const ratingLabels = {
+    not_found: 'No verified name match', ambiguous: 'Multiple matches — check RMP',
+    unrated: 'No reviews yet', unavailable: 'RMP unavailable', deferred: 'Lookup pending — fetch again',
+}
+function checkedAt(value) { return value ? new Date(value * 1000).toLocaleString() : 'Unknown' }
 
 function decrement() {
     if (store.currentIndex > 0) {
@@ -62,17 +72,30 @@ function copyCrns() {
                 <ScheduleGrid :schedule="store.schedules[store.currentIndex]" />
                 <div class="table-responsive mt-3">
                     <table class="table table-sm align-middle">
-                        <caption>Seat counts are cached UCR data. Ratings are entered by you.</caption>
-                        <thead><tr><th scope="col">Section</th><th scope="col">Instructor</th><th scope="col">Seats</th><th scope="col">Your rating</th></tr></thead>
+                        <caption>Seat counts can change before registration. Waitlist options are planning possibilities; join only the linked activity offering a waitlist. Confirm reserved-seat eligibility and registration in R’Web.</caption>
+                        <thead><tr><th scope="col">Section</th><th scope="col">Instructor</th><th scope="col">Seats and waitlist</th><th scope="col">Professor rating</th></tr></thead>
                         <tbody>
                             <tr v-for="section in store.schedules[store.currentIndex].flat()" :key="section.id">
                                 <td>{{ section.course_code }} {{ section.scheduleTypeDescription }} ({{ section.crn }})</td>
                                 <td>{{ section.instructor || 'To be announced' }}</td>
                                 <td>
                                     {{ section.enrollment }} / {{ section.maximumEnrollment }} enrolled
-                                    <span class="d-block">{{ section.seatsAvailable > 0 && section.enrollment < section.maximumEnrollment ? `${section.seatsAvailable} open` : 'Full' }}</span>
+                                    <strong class="d-block">{{ availabilityLabels[section.availability_status] || 'Availability unverified' }}</strong>
+                                    <span class="d-block">Unreserved: {{ section.seatsAvailableUnreserved ?? '?' }} / {{ section.maximumEnrollmentUnreserved ?? '?' }} remaining</span>
+                                    <span class="d-block">Reserved: {{ section.seatsAvailableReserved ?? '?' }} / {{ section.maximumEnrollmentReserved ?? '?' }} remaining</span>
+                                    <span class="d-block">Waitlist: {{ section.waitCount ?? '?' }} / {{ section.waitCapacity ?? '?' }} filled; {{ section.waitAvailableUnreserved ?? '?' }} unreserved spaces</span>
+                                    <span v-if="section.reservedSeatSummary" class="d-block">Reserved waitlist: {{ section.reservedSeatSummary.waitAvailableReserved ?? '?' }} / {{ section.reservedSeatSummary.waitCapacityReserved ?? '?' }} spaces remaining</span>
+                                    <small class="d-block text-muted">Updated {{ checkedAt(section.availability_updated_at) }}{{ section.availability_stale ? ' (stale)' : '' }}</small>
                                 </td>
-                                <td>{{ section.professor_rating == null ? 'Unrated' : `${section.professor_rating.toFixed(1)} / 5` }}</td>
+                                <td>
+                                    <span>{{ section.professor_rating == null ? (ratingLabels[section.professor_details?.status] || 'Unrated') : `${section.professor_rating.toFixed(1)} / 5` }}</span>
+                                    <small v-if="section.professor_rating_source === 'manual'" class="d-block">Your override</small>
+                                    <template v-if="section.professor_details">
+                                        <a class="d-block" :href="section.professor_details.url || section.professor_details.search_url" target="_blank" rel="noopener noreferrer">Rate My Professors</a>
+                                        <small v-if="section.professor_details.num_ratings != null" class="d-block">{{ section.professor_details.num_ratings }} reviews</small>
+                                        <small v-if="section.professor_details.status === 'stale'" class="d-block">Cached rating — refresh unavailable</small>
+                                    </template>
+                                </td>
                             </tr>
                         </tbody>
                     </table>

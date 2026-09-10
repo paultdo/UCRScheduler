@@ -14,9 +14,6 @@ def ingest_subject(db: Session, subject: str, term_code: str):
 
     for section in response:
         stmt = db.execute(select(Section).where(Section.crn == section["courseReferenceNumber"], Section.term_code == term_code)).scalar_one_or_none()
-        if stmt:
-            continue
-
         course = db.execute(select(Course).where(Course.subjectCourse == section["subjectCourse"])).scalar_one_or_none()
         if not course:
             course_data = {
@@ -30,10 +27,27 @@ def ingest_subject(db: Session, subject: str, term_code: str):
             db.flush()
         parsed_section = parse_section(section)
         parsed_section.course_id = course.id
-        db.add(parsed_section)
+        if stmt:
+            for column in Section.__table__.columns:
+                if column.name != "id":
+                    setattr(stmt, column.name, getattr(parsed_section, column.name))
+            for meeting in list(stmt.meetings):
+                db.delete(meeting)
+            meetings = list(parsed_section.meetings)
+            parsed_section.meetings = []
+            stmt.meetings = meetings
+        else:
+            db.add(parsed_section)
+        db.flush()
+
+    # A refreshed subject is a complete snapshot, including removed sections.
+    crns = {section["courseReferenceNumber"] for section in response}
+    old_sections = db.scalars(select(Section).join(Course).where(
+        Course.subject == subject, Section.term_code == term_code)).all()
+    for section in old_sections:
+        if section.crn not in crns:
+            for meeting in list(section.meetings):
+                db.delete(meeting)
+            db.delete(section)
 
     db.commit()
-    
-
-    
-        

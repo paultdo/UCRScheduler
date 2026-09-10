@@ -1,4 +1,5 @@
 from datetime import time
+from time import time as timestamp
 
 from app.models.section import Section
 from app.models.meeting import Meeting
@@ -58,8 +59,12 @@ def parse_section(section_data: dict) -> Section:
         seatsAvailable = seatsAvailable,
         instructor = instructor,
         enrollment = enrollment,
+        waitCapacity = section_data.get("waitCapacity"),
+        waitCount = section_data.get("waitCount"),
+        waitAvailable = section_data.get("waitAvailable"),
+        reservedSeatSummary = section_data.get("reservedSeatSummary", {}),
+        availability_updated_at = timestamp(),
         meetings = meetings
     )
 
     return section
-

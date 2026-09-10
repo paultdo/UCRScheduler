@@ -2,13 +2,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from app.database import Base, engine
+from app.database import initialize_database
 from app import models
 from app.routes.schedule import router as schedule_router
 
 @asynccontextmanager
 async def lifespan(app):
-    Base.metadata.create_all(engine)
+    initialize_database()
     yield
 
 app = FastAPI(lifespan=lifespan)
