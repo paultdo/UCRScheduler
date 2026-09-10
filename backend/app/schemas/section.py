@@ -15,6 +15,7 @@ class SectionSchema(BaseModel):
     enrollment: int
     seatsAvailable: int
     instructor: str | None
+    professor_rating: float | None = None
     term_code: str
     course_code: str
     meetings: list[MeetingSchema]

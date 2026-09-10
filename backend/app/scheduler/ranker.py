@@ -90,11 +90,26 @@ def schedule_days_used(schedule: list[tuple]) -> int:
 
     return len(days)
 
-def rank_schedules(schedules: list, primary: str = None, secondary: list[str] = None) -> list:
+def normalize_instructor(name: str) -> str:
+    return " ".join(name.casefold().split())
+
+
+def schedule_professor_rating(schedule, ratings):
+    # Count each instructor once, even if they teach both lecture and discussion.
+    names = {normalize_instructor(section.instructor) for bundle in schedule
+             for section in bundle if section.instructor}
+    scores = [ratings[name] for name in names if name in ratings]
+    # Missing ratings are not invented; wholly unrated schedules sort last.
+    return sum(scores) / len(scores) if scores else 0
+
+
+def rank_schedules(schedules: list, primary: str = None, secondary: list[str] = None, professor_ratings: dict | None = None) -> list:
     if not primary and not secondary:
         return schedules
 
+    ratings = {normalize_instructor(name): score for name, score in (professor_ratings or {}).items()}
     HEURISTICS = {
+        "highest_professor_rating": (lambda schedule: schedule_professor_rating(schedule, ratings), "max_wins"),
         "earliest_end_time": (schedule_latest_end_time, "min_wins"),
         "latest_start_time": (schedule_earliest_start_time, "max_wins"),
         "fewest_gaps": (schedule_total_gap_hours, "min_wins"),
@@ -121,7 +136,7 @@ def rank_schedules(schedules: list, primary: str = None, secondary: list[str] = 
         return key
     new_schedules = []
     for schedule in schedules:
-        pair = (make_sort_key(schedule, primary, secondary), schedule)
+        pair = (make_sort_key(schedule, primary, secondary or []), schedule)
         new_schedules.append(pair)
 
     new_schedules.sort(key=lambda pair: pair[0])
@@ -132,4 +147,3 @@ def rank_schedules(schedules: list, primary: str = None, secondary: list[str] = 
     return new_schedules
 
     
-

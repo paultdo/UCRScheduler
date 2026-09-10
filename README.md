@@ -37,6 +37,10 @@ To refresh all data, stop the app and remove `backend/data/scheduler.sqlite3`; t
 3. Click **Fetch Courses**.
 4. Browse schedules with **Prev / Next**, or **Copy CRNs** for registration.
 
+By default, schedules exclude full sections: every required lecture, lab, and discussion must have positive available seats and enrollment below capacity. Uncheck **Only include sections with open seats** to include full sections. The preview shows enrollment, capacity, and available seats from the cached UCR snapshot; these are not live registration guarantees.
+
+For professor preferences, fetch courses and expand **Professor ratings (entered by you)**. All eligible instructor names are listed, including those outside the first 20 results. Enter scores from 1 to 5, select **Highest professor rating** as the main ranking or an additional preference, and fetch again. Scores persist in this browser. The app does not automatically retrieve external ratings. Ranking averages rated instructors once per instructor, omits unknown ratings, and places entirely unrated schedules last when comparing ratings. Main preferences take precedence over additional preferences.
+
 If UCR is unavailable, the app reports that data could not be fetched. If the local server cannot be reached, restart with `npm run dev` from the repository root.
 
 ## Validation
@@ -58,11 +62,15 @@ Automated tests use an isolated SQLite database and mocked upstream responses; t
   "term_code": "202640",
   "primary": "latest_start_time",
   "secondary": ["fewest_gaps"],
-  "limit": 20
+  "limit": 20,
+  "open_only": true,
+  "professor_ratings": {}
 }
 ```
 
 `GET /api/health` reports local server health.
+
+`highest_professor_rating` is accepted in `primary` or `secondary`. `professor_ratings` maps instructor display names to scores from 1 to 5 (case and whitespace are normalized for matching). Responses include all eligible `instructors` and each section's nullable `professor_rating`.
 
 ## License
 

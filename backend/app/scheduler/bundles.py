@@ -4,7 +4,7 @@ from collections import defaultdict
 from itertools import product, combinations
 from app.scheduler.solver import bundles_conflict
 
-def build_bundles(course: Course, term_code: str | None = None) -> list[tuple[Section, ...]]:
+def build_bundles(course: Course, term_code: str | None = None, open_only: bool = True) -> list[tuple[Section, ...]]:
     sections_group = defaultdict(list)
     for section in course.sections:
         if term_code is not None and section.term_code != term_code:
@@ -22,10 +22,18 @@ def build_bundles(course: Course, term_code: str | None = None) -> list[tuple[Se
         arr_cartesian = []
         for arr in link_type_groups[group].values():
             arr_cartesian.append(arr)
-        valid_candidates = [c for c in product(*arr_cartesian) if not candidate_conflict(c)]
+        # Filter complete bundles so a full required lab cannot disappear from a bundle.
+        valid_candidates = [
+            c for c in product(*arr_cartesian)
+            if (not open_only or all(has_open_seats(s) for s in c))
+            and not candidate_conflict(c)
+        ]
         result.extend(valid_candidates)
 
     return result
+
+def has_open_seats(section: Section) -> bool:
+    return section.seatsAvailable > 0 and section.enrollment < section.maximumEnrollment
 
 def candidate_conflict(candidate_bundle: tuple) -> bool:
     for section_a, section_b in combinations(candidate_bundle, 2):

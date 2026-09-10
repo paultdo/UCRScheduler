@@ -60,6 +60,23 @@ function copyCrns() {
                 </div>
 
                 <ScheduleGrid :schedule="store.schedules[store.currentIndex]" />
+                <div class="table-responsive mt-3">
+                    <table class="table table-sm align-middle">
+                        <caption>Seat counts are cached UCR data. Ratings are entered by you.</caption>
+                        <thead><tr><th scope="col">Section</th><th scope="col">Instructor</th><th scope="col">Seats</th><th scope="col">Your rating</th></tr></thead>
+                        <tbody>
+                            <tr v-for="section in store.schedules[store.currentIndex].flat()" :key="section.id">
+                                <td>{{ section.course_code }} {{ section.scheduleTypeDescription }} ({{ section.crn }})</td>
+                                <td>{{ section.instructor || 'To be announced' }}</td>
+                                <td>
+                                    {{ section.enrollment }} / {{ section.maximumEnrollment }} enrolled
+                                    <span class="d-block">{{ section.seatsAvailable > 0 && section.enrollment < section.maximumEnrollment ? `${section.seatsAvailable} open` : 'Full' }}</span>
+                                </td>
+                                <td>{{ section.professor_rating == null ? 'Unrated' : `${section.professor_rating.toFixed(1)} / 5` }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
             <div v-else class="text-center text-muted py-5">
                 <p class="mb-0">No schedules yet — add some courses and hit Fetch Courses.</p>

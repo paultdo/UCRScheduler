@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import axios from "axios"
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 export const useSchedulesStore = defineStore('schedules', () => {
     const courses = ref([])
@@ -12,6 +12,26 @@ export const useSchedulesStore = defineStore('schedules', () => {
     const loading = ref(false)
     const error = ref(null)
     const limit = ref(20)
+    const openOnly = ref(true)
+    const instructors = ref([])
+    const professorRatings = ref({})
+    try {
+        const saved = JSON.parse(localStorage.getItem('ucr-professor-ratings') || '{}')
+        professorRatings.value = Object.fromEntries(Object.entries(saved).filter(([name, score]) =>
+            name.trim() && typeof score === 'number' && score >= 1 && score <= 5))
+    } catch { /* Ratings remain usable when browser storage is unavailable. */ }
+    watch(professorRatings, value => {
+        try { localStorage.setItem('ucr-professor-ratings', JSON.stringify(value)) } catch { /* Storage may be disabled. */ }
+    }, { deep: true })
+
+    function setProfessorRating(name, value) {
+        const score = Number(value)
+        if (value === '' || !Number.isFinite(score) || score < 1 || score > 5) {
+            delete professorRatings.value[name]
+        } else {
+            professorRatings.value[name] = score
+        }
+    }
 
     async function fetchSchedules() {
 
@@ -23,11 +43,16 @@ export const useSchedulesStore = defineStore('schedules', () => {
                 term_code: termCode.value,
                 primary: primary.value,
                 secondary: secondary.value,
-                limit: limit.value
+                limit: limit.value,
+                open_only: openOnly.value,
+                professor_ratings: professorRatings.value
             })
             schedules.value = response.data["schedules"]
+            instructors.value = response.data.instructors || []
             currentIndex.value = 0
+            if (!schedules.value.length) error.value = 'No conflict-free schedules match these courses and preferences.'
         } catch(e) {
+            schedules.value = []
             const detail = e.response?.data?.detail
             if(Array.isArray(detail)) {
                 error.value = detail.map(d => d.msg).join(', ')
@@ -51,8 +76,10 @@ export const useSchedulesStore = defineStore('schedules', () => {
         loading,
         error,
         limit,
+        openOnly,
+        instructors,
+        professorRatings,
+        setProfessorRating,
         fetchSchedules
     }
 })
-
-
