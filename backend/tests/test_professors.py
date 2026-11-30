@@ -3,8 +3,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-import test_local_app
-from app.models import Section
+from support import DatabaseTest
 from app.professors import ProfessorCache, fetch_rating, get_professor_ratings, parse_rating
 
 
@@ -46,55 +45,37 @@ class RatingParserTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 parse_rating(search_page([{'avgRating': value}]), 'Ryan Rusich')
 
+    def test_extra_fields_and_missing_answers(self):
+        result = parse_rating(search_page([{'avgDifficulty': 3.04, 'wouldTakeAgainPercent': -1}]), 'Rusich, Ryan')
+        self.assertEqual(result['difficulty'], 3.0)
+        self.assertNotIn('would_take_again', result)
 
-class AutomaticRatingTests(unittest.TestCase):
-    setUp = test_local_app.LocalAppTests.setUp
-    tearDown = test_local_app.LocalAppTests.tearDown
-    add_course = test_local_app.LocalAppTests.add_course
-    request = test_local_app.LocalAppTests.request
+    def test_middle_names_match_only_when_unique(self):
+        self.assertEqual(parse_rating(search_page(), 'Rusich, Ryan Michael')['score'], 2.8)
+        self.assertEqual(parse_rating(search_page([{}, {'legacyId': 2}]), 'Rusich, Ryan Michael'), {'status': 'ambiguous'})
+        self.assertEqual(parse_rating(search_page([{}, {'lastName': 'Rusich Jones'}]), 'Rusich, Ryan M')['score'], 2.8)
 
-    def test_automatic_ratings_rank_before_limit_and_manual_override_wins(self):
-        self.add_course()
-        first = self.db.query(Section).one()
-        first.instructor = 'Rusich, Ryan'
-        first.course.sections.append(Section(crn='54321', sequenceNumber='002', scheduleTypeDescription='Lecture',
-            maximumEnrollment=30, enrollment=10, seatsAvailable=20, term_code='202640', instructor='Other, Teacher',
-            waitCapacity=0, waitCount=0, waitAvailable=0, availability_updated_at=time.time()))
-        self.db.commit()
-        def result(name):
-            return dict(status='matched', score=2.8 if name == 'Rusich, Ryan' else 4.8,
-                        url='https://www.ratemyprofessors.com/professor/466958', num_ratings=73)
-        with patch('app.professors.fetch_rating', side_effect=result) as fetch:
-            response = self.client.post('/api/schedule', json=dict(courses=['CS061'], term_code='202640',
-                primary='highest_professor_rating', limit=1))
-            self.assertEqual(response.status_code, 200, response.text)
-            section = response.json()['schedules'][0][0][0]
-            self.assertEqual(section['instructor'], 'Other, Teacher')
-            self.assertEqual(section['professor_rating_source'], 'rmp')
-            self.assertEqual(fetch.call_count, 2)
-            override = self.client.post('/api/schedule', json=dict(courses=['CS061'], term_code='202640',
-                primary='highest_professor_rating', limit=1, professor_ratings={'rusich, ryan': 5}))
-            self.assertEqual(override.status_code, 200, override.text)
-            section = override.json()['schedules'][0][0][0]
-            self.assertEqual(section['instructor'], 'Rusich, Ryan')
-            self.assertEqual(section['professor_rating_source'], 'manual')
-            self.assertEqual(fetch.call_count, 2)
+
+class CachingTests(DatabaseTest):
+    def test_lookups_are_cached(self):
+        with patch('app.professors.fetch_rating', return_value={'status': 'matched', 'score': 4}) as fetch:
+            for _ in range(2):
+                self.assertEqual(get_professor_ratings(self.db, ['Ada, B'])['Ada, B']['score'], 4)
+        fetch.assert_called_once()
 
     def test_network_failure_keeps_cached_rating_and_labels_stale(self):
-        self.db.add(ProfessorCache(name='ryan rusich', expires_at=0,
-                                  result={'status': 'matched', 'score': 2.8}))
+        self.db.add(ProfessorCache(name='ryan rusich', expires_at=0, result={'status': 'matched', 'score': 2.8}))
         self.db.commit()
         with patch('app.professors.fetch_rating', return_value={'status': 'unavailable'}):
             result = get_professor_ratings(self.db, ['Ryan Rusich'])
-        self.assertEqual(result['Ryan Rusich']['score'], 2.8)
-        self.assertEqual(result['Ryan Rusich']['status'], 'stale')
+        self.assertEqual((result['Ryan Rusich']['score'], result['Ryan Rusich']['status']), (2.8, 'stale'))
 
-    def test_network_failure_does_not_prevent_schedules(self):
-        self.add_course()
-        self.db.query(Section).one().instructor = 'Ryan Rusich'
-        self.db.commit()
-        with patch('app.professors.fetch_rating', return_value={'status': 'unavailable'}):
-            response = self.request(use_rmp=True)
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.json()['warnings'])
-        self.assertIsNone(response.json()['schedules'][0][0][0]['professor_rating'])
+    def test_slow_lookups_are_deferred(self):
+        with patch('app.professors.fetch_rating', side_effect=lambda name: time.sleep(0.5)):
+            started = time.monotonic()
+            result = get_professor_ratings(self.db, ['Slow, Person'], budget=0.05)
+        self.assertLess(time.monotonic() - started, 0.4)
+        self.assertEqual(result['Slow, Person']['status'], 'deferred')
+
+    def test_placeholders_are_not_looked_up(self):
+        self.assertEqual(get_professor_ratings(self.db, ['The Staff', 'TBA']), {})

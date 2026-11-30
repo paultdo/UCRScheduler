@@ -1,58 +1,33 @@
+"""Enrollable section combinations ("bundles") for one course."""
+from collections import defaultdict
+from itertools import combinations, islice, product
+
 from app.models.course import Course
 from app.models.section import Section
-from collections import defaultdict
-from itertools import product, combinations
-from app.scheduler.solver import bundles_conflict
-from app.availability import seat_details
+from app.scheduler.conflicts import meetings_conflict
 
-def build_bundles(course: Course, term_code: str | None = None, open_only: bool = True, include_waitlist: bool = False) -> list[tuple[Section, ...]]:
-    sections_group = defaultdict(list)
-    for section in course.sections:
-        if term_code is not None and section.term_code != term_code:
-            continue
-        sections_group[section.link_group].append(section)
+MAX_BUNDLES = 4000
 
-    link_type_groups = {}
-    for group, sections in sections_group.items():
-        link_type_groups[group] = defaultdict(list)
-        for section in sections:
-            link_type_groups[group][section.link_type].append(section)
 
+def all_bundles(sections) -> list[tuple[Section, ...]]:
+    """One section of each linked activity per link group, without internal conflicts.
+
+    This mirrors UCR's linked-section rule: `L1` pairs with any `D1` and `B1`.
+    """
+    groups = defaultdict(lambda: defaultdict(list))
+    for section in sections:
+        groups[section.link_group][section.link_type].append(section)
     result = []
-    for group in link_type_groups:
-        arr_cartesian = []
-        for arr in link_type_groups[group].values():
-            arr_cartesian.append(arr)
-        # Filter complete bundles so a full required lab cannot disappear from a bundle.
-        valid_candidates = [
-            c for c in product(*arr_cartesian)
-            if (not open_only or all(has_open_seats(s) for s in c)
-                or (include_waitlist and has_waitlist_path(c)))
-            and not candidate_conflict(c)
-        ]
-        result.extend(valid_candidates)
-
+    for types in groups.values():
+        candidates = (c for c in product(*types.values()) if not self_conflict(c))
+        result.extend(islice(candidates, MAX_BUNDLES - len(result)))
     return result
 
-def has_open_seats(section: Section) -> bool:
-    return seat_details(section)["availability_status"] == "open"
 
-def has_waitlist_path(bundle) -> bool:
-    # UCR waitlists only one linked activity; its lecture may already be full.
-    details = [seat_details(section) for section in bundle]
-    return (any(d["availability_status"] == "waitlist" for d in details)
-            and all(not d["availability_stale"] and
-                    (d["availability_status"] in {"open", "waitlist"} or
-                     (section.waitCapacity == 0 and d["availability_status"] == "closed"))
-                    for section, d in zip(bundle, details)))
-
-def candidate_conflict(candidate_bundle: tuple) -> bool:
-    for section_a, section_b in combinations(candidate_bundle, 2):
-        if bundles_conflict((section_a,), (section_b,)):
-            return True
-    return False
+def build_bundles(course: Course, term_code: str) -> list[tuple[Section, ...]]:
+    return all_bundles([s for s in course.sections if s.term_code == term_code])
 
 
-    
-
-    
+def self_conflict(bundle) -> bool:
+    return any(meetings_conflict(a, b) for x, y in combinations(bundle, 2)
+               for a in x.meetings for b in y.meetings)

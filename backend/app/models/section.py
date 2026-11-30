@@ -29,6 +29,11 @@ class Section(Base):
     reservedSeatSummary: Mapped[Optional[dict]] = mapped_column(JSON)
     availability_updated_at: Mapped[Optional[float]] = mapped_column()
     instructor: Mapped[Optional[str]] = mapped_column(String(200))
+    instructors: Mapped[Optional[list]] = mapped_column(JSON)
+    title: Mapped[Optional[str]] = mapped_column(String(500))
+    units_low: Mapped[Optional[float]] = mapped_column()
+    units_high: Mapped[Optional[float]] = mapped_column()
+    online: Mapped[Optional[bool]] = mapped_column()
     term_code: Mapped[str] = mapped_column(String(10))
 
     course: Mapped["Course"] = relationship(back_populates="sections")

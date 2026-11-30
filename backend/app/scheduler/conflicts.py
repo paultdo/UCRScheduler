@@ -1,48 +1,11 @@
 from app.models.meeting import Meeting
+from app.scraper.parser import DAYS
 
-def meetings_conflict(meeting_a: Meeting, meeting_b: Meeting) -> bool:
-    if meeting_a.begin_time == None or meeting_b.begin_time == None:
+
+def meetings_conflict(a: Meeting, b: Meeting) -> bool:
+    if not (a.begin_time and a.end_time and b.begin_time and b.end_time):
         return False
-
-    daysA = {
-        "monday": False,
-        "tuesday": False,
-        "wednesday": False,
-        "thursday": False,
-        "friday": False,
-        "saturday": False,
-        "sunday": False
-    }
-
-    daysB = {
-        "monday": False,
-        "tuesday": False,
-        "wednesday": False,
-        "thursday": False,
-        "friday": False,
-        "saturday": False,
-        "sunday": False
-    }
-
-    for day in daysA:
-        daysA[day] = getattr(meeting_a, day)
-
-    for day in daysB:
-            daysB[day] = getattr(meeting_b, day)
-
-    commonDays = set()
-    for day in daysA:
-         if daysA[day] and daysB[day]:
-              commonDays.add(day)
-
-    if not commonDays:
-         return False
-    
-    if meeting_a.begin_time < meeting_b.end_time and meeting_b.begin_time < meeting_a.end_time:
-         return True
-
-
-    return False
-
-
-    
+    if a.start_date and b.end_date and (a.start_date > b.end_date or (b.start_date and a.end_date and b.start_date > a.end_date)):
+        return False
+    return (any(getattr(a, d) and getattr(b, d) for d in DAYS)
+            and a.begin_time < b.end_time and b.begin_time < a.end_time)

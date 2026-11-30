@@ -6,8 +6,8 @@ from sqlalchemy import String
 from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.orm import relationship
-from sqlalchemy import Time
-from datetime import time
+from sqlalchemy import Date, Time
+from datetime import date, time
 
 from app.database import Base
 
@@ -28,6 +28,9 @@ class Meeting(Base):
     sunday: Mapped[bool] = mapped_column(default=False)
     building: Mapped[Optional[str]] = mapped_column(String(200))
     room: Mapped[Optional[str]] = mapped_column(String(20))
+    building_name: Mapped[Optional[str]] = mapped_column(String(200))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
     meeting_type: Mapped[Optional[str]] = mapped_column(String(10))
 
     section: Mapped["Section"] = relationship(back_populates="meetings")
