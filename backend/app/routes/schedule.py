@@ -1,74 +1,37 @@
-from app.schemas.schedule import ScheduleRequestSchema, ScheduleResponseSchema
-from app.schemas.section import SectionSchema
-from app.database import get_db
-from app.ingestion.utils import split_subject_course
-from app.ingestion.ingest import ingest_subject
-from app.scheduler.solver import find_schedules
-from app.scheduler.ranker import rank_schedules
-from app.scheduler.bundles import build_bundles
-from app.models.course import Course
-
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+
+from app.database import get_db
+from app.professors import get_professor_ratings, is_person
+from app.routes.common import load_courses, require_offered
+from app.routes.courses import rating_warnings
+from app.schemas.schedule import ScheduleRequest
+from app.scheduler.planner import Problem, rating_table, schedule_json
+from app.serialize import build_context, section_json
 
 router = APIRouter()
 
-def convert_section(section):
-    section_dict = {
-        "id": section.id,
-        "course_id": section.course_id,
-        "crn": section.crn,
-        "sequenceNumber": section.sequenceNumber,
-        "scheduleTypeDescription": section.scheduleTypeDescription,
-        "link_type": section.link_type,
-        "link_group": section.link_group,
-        "maximumEnrollment": section.maximumEnrollment,
-        "enrollment": section.enrollment,
-        "seatsAvailable": section.seatsAvailable,
-        "instructor": section.instructor,
-        "term_code": section.term_code,
-        "course_code": section.course.subjectCourse,
-        "meetings": section.meetings,
-    }
-    return SectionSchema.model_validate(section_dict)
 
-@router.post("/schedule", response_model=ScheduleResponseSchema)
-def create_schedule(request: ScheduleRequestSchema, db: Session = Depends(get_db)):
-    bundles = []
-    for course in request.courses:
-        course = course.upper()
-        courseObj = db.execute(select(Course).where(Course.subjectCourse == course)).scalar_one_or_none()
-        if not courseObj:
-            try:
-                subject, code = split_subject_course(course)
-                ingest_subject(db, subject=subject, term_code=request.term_code)
-            except ValueError:
-                raise HTTPException(status_code=404, detail=f"Invalid course code: {course}")
-        courseObj = db.execute(select(Course).where(Course.subjectCourse == course)).scalar_one_or_none() if not courseObj else courseObj
-        if not courseObj:
-            raise HTTPException(status_code=404, detail="Course not found!")
-            
-        bundles.append(build_bundles(courseObj))
-
-    schedules = []
-    find_schedules(bundles, 0, [], schedules)
-    ranked_schedules = rank_schedules(schedules=schedules, primary=request.primary, secondary=request.secondary)
-    ranked_schedules = ranked_schedules[:request.limit]
-
-    converted_schedules = [
-        [
-            [convert_section(section) for section in bundle] for bundle in schedule
-        ] for schedule in ranked_schedules
-    ]
-
-    response = ScheduleResponseSchema(schedules=converted_schedules)
-
-    return response
-
-
-        
-
-
-
-        
+@router.post("/schedule")
+def create_schedule(request: ScheduleRequest, db: Session = Depends(get_db)):
+    codes = [c.code for c in request.courses]
+    found, warnings, offline = load_courses(db, codes, request.term)
+    require_offered(found, request.term, offline)
+    groups = {code: sections for code, (_, sections) in found.items()}
+    every = {s.crn: (code, s) for code, sections in groups.items() for s in sections}
+    for choice in request.courses:
+        gone = [crn for crn in [*choice.locked, *choice.enrolled] if every.get(crn, (None,))[0] != choice.code]
+        if gone:
+            warnings.append(f"{choice.code}: pinned CRN {', '.join(gone)} is no longer offered.")
+    names = sorted({s.instructor for _, s in every.values() if s.instructor and is_person(s.instructor)})
+    details = get_professor_ratings(db, names) if request.use_rmp else {}
+    warnings += rating_warnings(details)
+    context = build_context(db, request.term, list(every), details, request.professor_ratings)
+    problem = Problem(request.courses, groups, context.matrix, rating_table(details, request.professor_ratings))
+    results, complete, total = problem.solve(request.preferences, request.weights, request.limit)
+    schedules = [schedule_json(value, options, problem.choices, request.weights) for value, options in results]
+    used = {crn for s in schedules for o in s["options"] for group in [o["crns"], *o["alternates"]] for crn in group}
+    return {"schedules": schedules,
+            "sections": {crn: section_json(every[crn][1], every[crn][0], context) for crn in sorted(used)},
+            "total": total, "complete": complete, "warnings": warnings,
+            "diagnosis": None if schedules else problem.diagnose(request.preferences)}

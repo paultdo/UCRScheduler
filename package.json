@@ -1,0 +1,11 @@
+{
+  "name": "ucr-scheduler",
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix frontend ci && uv sync --project backend --extra test",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix frontend run build",
+    "start": "uv run --project backend uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000",
+    "test": "uv run --project backend --extra test python -m unittest discover -s backend/tests"
+  }
+}

@@ -1,37 +1,33 @@
+"""Enrollable section combinations ("bundles") for one course."""
+from collections import defaultdict
+from itertools import combinations, islice, product
+
 from app.models.course import Course
 from app.models.section import Section
-from collections import defaultdict
-from itertools import product, combinations
-from app.scheduler.solver import bundles_conflict
+from app.scheduler.conflicts import meetings_conflict
 
-def build_bundles(course: Course) -> list[tuple[Section, ...]]:
-    sections_group = defaultdict(list)
-    for section in course.sections:
-        sections_group[section.link_group].append(section)
+MAX_BUNDLES = 4000
 
-    link_type_groups = {}
-    for group, sections in sections_group.items():
-        link_type_groups[group] = defaultdict(list)
-        for section in sections:
-            link_type_groups[group][section.link_type].append(section)
 
+def all_bundles(sections) -> list[tuple[Section, ...]]:
+    """One section of each linked activity per link group, without internal conflicts.
+
+    This mirrors UCR's linked-section rule: `L1` pairs with any `D1` and `B1`.
+    """
+    groups = defaultdict(lambda: defaultdict(list))
+    for section in sections:
+        groups[section.link_group][section.link_type].append(section)
     result = []
-    for group in link_type_groups:
-        arr_cartesian = []
-        for arr in link_type_groups[group].values():
-            arr_cartesian.append(arr)
-        valid_candidates = [c for c in product(*arr_cartesian) if not candidate_conflict(c)]
-        result.extend(valid_candidates)
-
+    for types in groups.values():
+        candidates = (c for c in product(*types.values()) if not self_conflict(c))
+        result.extend(islice(candidates, MAX_BUNDLES - len(result)))
     return result
 
-def candidate_conflict(candidate_bundle: tuple) -> bool:
-    for section_a, section_b in combinations(candidate_bundle, 2):
-        if bundles_conflict((section_a,), (section_b,)):
-            return True
-    return False
+
+def build_bundles(course: Course, term_code: str) -> list[tuple[Section, ...]]:
+    return all_bundles([s for s in course.sections if s.term_code == term_code])
 
 
-    
-
-    
+def self_conflict(bundle) -> bool:
+    return any(meetings_conflict(a, b) for x, y in combinations(bundle, 2)
+               for a in x.meetings for b in y.meetings)

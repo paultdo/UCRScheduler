@@ -1,13 +1,10 @@
-# subject, courseNumber, courseTitle, subjectCourse (unique)
 from typing import List
-from typing import Optional
-from sqlalchemy import ForeignKey
+
 from sqlalchemy import String
-from sqlalchemy.orm import Mapped
-from sqlalchemy.orm import mapped_column
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
 
 class Course(Base):
     __tablename__ = "courses"
@@ -21,4 +18,4 @@ class Course(Base):
     sections: Mapped[List["Section"]] = relationship(back_populates="course")
 
     def __repr__(self) -> str:
-        return f"Course(id={self.id!r}, Subject={self.subject!r}, Course Number={self.courseNumber!r}, Course Title = {self.courseTitle!r})"
+        return f"Course({self.subjectCourse!r}, {self.courseTitle!r})"
